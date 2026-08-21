@@ -72,6 +72,10 @@ def apply_config_file(path):
 
     agent_overrides = cfg.pop('agent', None) or {}
 
+    def agent_flag_present(key):
+        flag_name = f'--agent.{key}'
+        return any(arg == flag_name or arg.startswith(f'{flag_name}=') for arg in sys.argv[1:])
+
     for key, value in cfg.items():
         if key not in FLAGS:
             raise ValueError(f'Unknown flag "{key}" in config file {path}.')
@@ -81,6 +85,8 @@ def apply_config_file(path):
     for key, value in agent_overrides.items():
         if key not in FLAGS.agent:
             raise ValueError(f'Unknown agent hyperparameter "{key}" in config file {path}.')
+        if agent_flag_present(key):
+            continue
         current = FLAGS.agent[key]
         if isinstance(current, float) and isinstance(value, int):
             value = float(value)
