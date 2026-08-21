@@ -9,6 +9,7 @@ import jax
 import numpy as np
 import tqdm
 import wandb
+import yaml
 from absl import app, flags
 from ml_collections import config_flags
 
@@ -28,6 +29,11 @@ os.environ['D4RL_SUPPRESS_IMPORT_ERROR'] = '1'
 
 FLAGS = flags.FLAGS
 
+flags.DEFINE_string(
+    'config_path',
+    None,
+    'Optional YAML config file. Top-level keys map to flags; nested agent keys override agent hyperparameters.',
+)
 flags.DEFINE_string('run_project', 'Debug', 'Run project.')
 flags.DEFINE_string('run_group', 'Debug', 'Run group.')
 flags.DEFINE_string('run_job', 'Debug', 'Run job.')
@@ -56,10 +62,38 @@ flags.DEFINE_integer('balanced_sampling', 0, 'Whether to use balanced sampling f
 config_flags.DEFINE_config_file('agent', 'agents/fac.py', lock_config=False)
 
 
+def apply_config_file(path):
+    """Apply run and agent settings from a YAML config file.
+
+    Command-line flags take precedence over the config file, matching DriftQL's config_path behavior.
+    """
+    with open(path, 'r') as f:
+        cfg = yaml.safe_load(f) or {}
+
+    agent_overrides = cfg.pop('agent', None) or {}
+
+    for key, value in cfg.items():
+        if key not in FLAGS:
+            raise ValueError(f'Unknown flag "{key}" in config file {path}.')
+        if not FLAGS[key].present:
+            setattr(FLAGS, key, value)
+
+    for key, value in agent_overrides.items():
+        if key not in FLAGS.agent:
+            raise ValueError(f'Unknown agent hyperparameter "{key}" in config file {path}.')
+        current = FLAGS.agent[key]
+        if isinstance(current, float) and isinstance(value, int):
+            value = float(value)
+        FLAGS.agent[key] = value
+
+
 def main(_):
+    if FLAGS.config_path is not None:
+        apply_config_file(FLAGS.config_path)
+
     # Set up logger.
     exp_name = get_exp_name(FLAGS.seed)
-    setup_wandb(entity='your_wandb_name', project=FLAGS.run_project, name=exp_name, access_key='your_wandb_personal_key')
+    setup_wandb(entity='tarasovd', project=FLAGS.run_project, name=exp_name, access_key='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')
 
     FLAGS.save_dir = os.path.join(FLAGS.save_dir, FLAGS.run_project, FLAGS.run_group, exp_name)
     os.makedirs(FLAGS.save_dir, exist_ok=True)
@@ -258,18 +292,36 @@ def main(_):
 
             eval_metrics['record/transitions'] = i
             if '-singletask' in FLAGS.env_name:
-                if i <= FLAGS.offline_steps:
-                    eval_metrics['record/offline_score'] = eval_metrics['evaluation/success']*100.0
-                    
-                if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
-                    eval_metrics['record/online_score'] = eval_metrics['evaluation/success']*100.0
+                score_key = 'evaluation/success'
+                if score_key in eval_metrics:
+                    if i <= FLAGS.offline_steps:
+                        eval_metrics['record/offline_score'] = eval_metrics[score_key]*100.0
+                    if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
+                        eval_metrics['record/online_score'] = eval_metrics[score_key]*100.0
+                else:
+                    for key, value in list(eval_metrics.items()):
+                        if key.startswith('evaluation/') and key.endswith('/success'):
+                            suffix = key[len('evaluation/'):-len('/success')]
+                            if i <= FLAGS.offline_steps:
+                                eval_metrics[f'record/offline_score/{suffix}'] = value*100.0
+                            if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
+                                eval_metrics[f'record/online_score/{suffix}'] = value*100.0
 
             else:
-                if i <= FLAGS.offline_steps:
-                    eval_metrics['record/offline_score'] = eval_metrics['evaluation/episode.normalized_return']
-                    
-                if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
-                    eval_metrics['record/online_score'] = eval_metrics['evaluation/episode.normalized_return']
+                score_key = 'evaluation/episode.normalized_return'
+                if score_key in eval_metrics:
+                    if i <= FLAGS.offline_steps:
+                        eval_metrics['record/offline_score'] = eval_metrics[score_key]
+                    if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
+                        eval_metrics['record/online_score'] = eval_metrics[score_key]
+                else:
+                    for key, value in list(eval_metrics.items()):
+                        if key.startswith('evaluation/') and key.endswith('/episode.normalized_return'):
+                            suffix = key[len('evaluation/'):-len('/episode.normalized_return')]
+                            if i <= FLAGS.offline_steps:
+                                eval_metrics[f'record/offline_score/{suffix}'] = value
+                            if i >= FLAGS.offline_steps and FLAGS.online_steps != 0:
+                                eval_metrics[f'record/online_score/{suffix}'] = value
 
             wandb.log(eval_metrics, step=i)
             eval_logger.log(eval_metrics, step=i)

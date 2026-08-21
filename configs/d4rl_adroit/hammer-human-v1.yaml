@@ -1,0 +1,11 @@
+# Auto-generated FAC run config. Use: python3 main.py --config_path=<this file>
+env_name: hammer-human-v1
+eval_episodes: 10
+agent:
+  eval_num_samples: "1"
+  eval_flow_num_samples: "1"
+  q_infer_steps: "0"
+  q_infer_step_size: 0.0
+  fac_alpha: 0.5
+  fac_lambda: 0.03
+  logp_method: hutch-rade

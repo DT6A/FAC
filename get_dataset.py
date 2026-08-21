@@ -97,8 +97,9 @@ def main(_):
             for env_name in ENV_NAMES[env_type]:
                 print(f'Running {env_name}')
                 import d4rl
+                import gym
 
-                env = gymnasium.make('GymV21Environment-v0', env_id=env_name)
+                env = gym.make(env_name)
                 dataset = d4rl.qlearning_dataset(env)
 
         elif 'ogbench' in env_type:

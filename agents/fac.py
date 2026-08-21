@@ -244,6 +244,53 @@ class FACAgent(flax.struct.PyTreeNode):
     # --------------------------------------------------------------
 
     # --- Action sampling-----------------------------------------------------------
+    def sample_noises(self, observations, seed, num_samples=None):
+        leading_shape = observations.shape[: -len(self.config['ob_dims'])]
+        if num_samples is not None:
+            leading_shape = (*leading_shape, num_samples)
+        return jax.random.normal(seed, (*leading_shape, self.config['action_dim']))
+
+    def _candidate_observations(self, observations, num_samples):
+        return jnp.repeat(jnp.expand_dims(observations, -2), num_samples, axis=-2)
+
+    def _candidate_q(self, observations, actions):
+        q = self.ac_network.select('critic')(observations, actions)
+        if self.config['q_agg'] == 'min':
+            return q.min(axis=0)
+        return q.mean(axis=0)
+
+    def _refine_actions_with_critic(self, observations, actions):
+        q_infer_steps = int(self.config['q_infer_steps'])
+        q_infer_step_size = float(self.config['q_infer_step_size'])
+        if q_infer_steps <= 0 or q_infer_step_size <= 0:
+            return actions
+
+        def q_value_sum(candidate_actions):
+            return jnp.sum(self._candidate_q(observations, candidate_actions))
+
+        def body(_, candidate_actions):
+            grad = jax.grad(q_value_sum)(candidate_actions)
+            grad_norm = jnp.linalg.norm(grad, axis=-1, keepdims=True) + 1e-8
+            return jnp.clip(candidate_actions + q_infer_step_size * (grad / grad_norm), -1.0, 1.0)
+
+        return jax.lax.fori_loop(0, q_infer_steps, body, actions)
+
+    def _select_best_candidate(self, observations, actions):
+        q = self._candidate_q(observations, actions)
+        best_idx = jnp.argmax(q, axis=-1)
+        best_idx = jnp.expand_dims(jnp.expand_dims(best_idx, axis=-1), axis=-1)
+        best_idx = jnp.broadcast_to(best_idx, (*actions.shape[:-2], 1, actions.shape[-1]))
+        return jnp.take_along_axis(actions, best_idx, axis=-2).squeeze(axis=-2)
+
+    def _finalize_eval_candidates(self, observations, actions, num_samples):
+        if num_samples <= 1:
+            actions = self._refine_actions_with_critic(observations, actions)
+            return jnp.clip(actions, -1, 1)
+
+        candidate_observations = self._candidate_observations(observations, num_samples)
+        actions = self._refine_actions_with_critic(candidate_observations, actions)
+        return self._select_best_candidate(candidate_observations, actions)
+
     @jax.jit
     def sample_actions(
         self,
@@ -251,29 +298,36 @@ class FACAgent(flax.struct.PyTreeNode):
         seed=None,
         temperature=1.0,
     ):
-        """Sample actions from the one-step policy."""
+        """Sample one action from the one-step policy."""
         action_seed, noise_seed = jax.random.split(seed)
-
-        noises = jax.random.normal(
-            action_seed,
-            (
-                *observations.shape[: -len(self.config['ob_dims'])],
-                self.config['action_dim'],
-            ),
-        ) # [batch, a_dim]
+        noises = self.sample_noises(observations, action_seed) # [batch, a_dim]
         actions = self.ac_network.select('actor_onestep')(observations, noises) # [batch, a_dim]
         actions = jnp.clip(actions, -1, 1)
         return actions
-    
+
     @jax.jit
+    def sample_eval_actions(self, observations, seed=None, temperature=1.0):
+        """Sample actor candidates, optionally refine them, and select by critic value."""
+        action_seed, noise_seed = jax.random.split(seed)
+        num_samples = int(self.config['eval_num_samples'])
+        noises = self.sample_noises(observations, action_seed, num_samples if num_samples > 1 else None)
+        actor_observations = self._candidate_observations(observations, num_samples) if num_samples > 1 else observations
+        actions = self.ac_network.select('actor_onestep')(actor_observations, noises)
+        actions = jnp.clip(actions, -1, 1)
+        return self._finalize_eval_candidates(observations, actions, num_samples)
+    
+    @partial(jax.jit, static_argnames=("num_samples",))
     def compute_flow_actions(
         self,
         observations,
         noises,
+        num_samples=None,
     ):
         """Compute actions from the BC flow model using the Euler method."""
         if self.config['encoder'] is not None:
             observations = self.bc_network.select('bc_flow_encoder')(observations)
+        if num_samples is not None:
+            observations = self._candidate_observations(observations, num_samples)
         actions = noises
         # Euler method.
         for i in range(self.config['flow_steps']):
@@ -282,6 +336,15 @@ class FACAgent(flax.struct.PyTreeNode):
             actions = actions + vels / self.config['flow_steps']
         actions = jnp.clip(actions, -1, 1)
         return actions
+
+    @jax.jit
+    def sample_eval_flow_actions(self, observations, seed=None, temperature=1.0):
+        """Sample BC-flow candidates, optionally refine them, and select by critic value."""
+        action_seed, noise_seed = jax.random.split(seed)
+        num_samples = int(self.config['eval_flow_num_samples'])
+        noises = self.sample_noises(observations, action_seed, num_samples if num_samples > 1 else None)
+        actions = self.compute_flow_actions(observations, noises, num_samples if num_samples > 1 else None)
+        return self._finalize_eval_candidates(observations, actions, num_samples)
     # --------------------------------------------------------------
     
 
@@ -506,6 +569,10 @@ def get_config():
             actor_layer_norm=False,  # Whether to use layer normalization for the actor.
             bc_layer_norm=False,  # Whether to use layer normalization for the bc flow.
             flow_steps=10,  # Number of flow steps.
+            eval_num_samples='1',  # Number of actor candidates for eval-time critic selection.
+            eval_flow_num_samples='1',  # Number of BC-flow candidates for eval-time critic selection.
+            q_infer_steps='0',  # Number of eval-time Q-gradient action refinement steps.
+            q_infer_step_size=0.0,  # Normalized Q-gradient action refinement step size.
             normalize_q_loss=True,  # Whether to normalize the Q loss.
             distil_loss=True, # if the distillation loss is in the policy loss
             fac_alpha=1.0, # critic penalty coefficient

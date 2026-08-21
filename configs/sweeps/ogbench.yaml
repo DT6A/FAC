@@ -1,0 +1,81 @@
+# wandb sweep for FAC: fac-ogbench
+# Launch:  wandb sweep configs/sweeps/ogbench.yaml
+# Then:    wandb agent <entity>/FAC_reruns/<sweep_id>
+# Grid over 50 task configs x 10 seeds = 500 runs.
+program: main.py
+method: grid
+name: fac-ogbench
+metric:
+  name: record/offline_score/eval_samples_32_qsteps_1
+  goal: maximize
+parameters:
+  run_project:
+    value: FAC_reruns
+  run_group:
+    value: fac-ogbench
+  config_path:
+    values:
+      - configs/ogbench/humanoidmaze-medium-navigate-task1.yaml
+      - configs/ogbench/humanoidmaze-medium-navigate-task2.yaml
+      - configs/ogbench/humanoidmaze-medium-navigate-task3.yaml
+      - configs/ogbench/humanoidmaze-medium-navigate-task4.yaml
+      - configs/ogbench/humanoidmaze-medium-navigate-task5.yaml
+      - configs/ogbench/humanoidmaze-large-navigate-task1.yaml
+      - configs/ogbench/humanoidmaze-large-navigate-task2.yaml
+      - configs/ogbench/humanoidmaze-large-navigate-task3.yaml
+      - configs/ogbench/humanoidmaze-large-navigate-task4.yaml
+      - configs/ogbench/humanoidmaze-large-navigate-task5.yaml
+      - configs/ogbench/antmaze-large-navigate-task1.yaml
+      - configs/ogbench/antmaze-large-navigate-task2.yaml
+      - configs/ogbench/antmaze-large-navigate-task3.yaml
+      - configs/ogbench/antmaze-large-navigate-task4.yaml
+      - configs/ogbench/antmaze-large-navigate-task5.yaml
+      - configs/ogbench/antmaze-giant-navigate-task1.yaml
+      - configs/ogbench/antmaze-giant-navigate-task2.yaml
+      - configs/ogbench/antmaze-giant-navigate-task3.yaml
+      - configs/ogbench/antmaze-giant-navigate-task4.yaml
+      - configs/ogbench/antmaze-giant-navigate-task5.yaml
+      - configs/ogbench/antsoccer-arena-navigate-task1.yaml
+      - configs/ogbench/antsoccer-arena-navigate-task2.yaml
+      - configs/ogbench/antsoccer-arena-navigate-task3.yaml
+      - configs/ogbench/antsoccer-arena-navigate-task4.yaml
+      - configs/ogbench/antsoccer-arena-navigate-task5.yaml
+      - configs/ogbench/cube-single-play-task1.yaml
+      - configs/ogbench/cube-single-play-task2.yaml
+      - configs/ogbench/cube-single-play-task3.yaml
+      - configs/ogbench/cube-single-play-task4.yaml
+      - configs/ogbench/cube-single-play-task5.yaml
+      - configs/ogbench/cube-double-play-task1.yaml
+      - configs/ogbench/cube-double-play-task2.yaml
+      - configs/ogbench/cube-double-play-task3.yaml
+      - configs/ogbench/cube-double-play-task4.yaml
+      - configs/ogbench/cube-double-play-task5.yaml
+      - configs/ogbench/scene-play-task1.yaml
+      - configs/ogbench/scene-play-task2.yaml
+      - configs/ogbench/scene-play-task3.yaml
+      - configs/ogbench/scene-play-task4.yaml
+      - configs/ogbench/scene-play-task5.yaml
+      - configs/ogbench/puzzle-3x3-play-task1.yaml
+      - configs/ogbench/puzzle-3x3-play-task2.yaml
+      - configs/ogbench/puzzle-3x3-play-task3.yaml
+      - configs/ogbench/puzzle-3x3-play-task4.yaml
+      - configs/ogbench/puzzle-3x3-play-task5.yaml
+      - configs/ogbench/puzzle-4x4-play-task1.yaml
+      - configs/ogbench/puzzle-4x4-play-task2.yaml
+      - configs/ogbench/puzzle-4x4-play-task3.yaml
+      - configs/ogbench/puzzle-4x4-play-task4.yaml
+      - configs/ogbench/puzzle-4x4-play-task5.yaml
+  seed:
+    values: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  agent.eval_num_samples:
+    value: "1,2,8,32,64"
+  agent.q_infer_steps:
+    value: "0,1,2,4"
+  agent.q_infer_step_size:
+    value: 0.01
+command:
+  - ${env}
+  - PYTHONPATH=.
+  - python3
+  - ${program}
+  - ${args}

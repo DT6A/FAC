@@ -1,0 +1,36 @@
+# wandb sweep for FAC: fac-d4rl-antmaze
+# Launch:  wandb sweep configs/sweeps/d4rl_antmaze.yaml
+# Then:    wandb agent <entity>/FAC_reruns/<sweep_id>
+program: main.py
+method: grid
+name: fac-d4rl-antmaze
+metric:
+  name: record/offline_score/eval_samples_32_qsteps_1
+  goal: maximize
+parameters:
+  run_project:
+    value: FAC_reruns
+  run_group:
+    value: fac-d4rl-antmaze
+  config_path:
+    values:
+      - configs/d4rl_antmaze/antmaze-umaze-v2.yaml
+      - configs/d4rl_antmaze/antmaze-umaze-diverse-v2.yaml
+      - configs/d4rl_antmaze/antmaze-medium-play-v2.yaml
+      - configs/d4rl_antmaze/antmaze-medium-diverse-v2.yaml
+      - configs/d4rl_antmaze/antmaze-large-play-v2.yaml
+      - configs/d4rl_antmaze/antmaze-large-diverse-v2.yaml
+  seed:
+    values: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+  agent.eval_num_samples:
+    value: "1,2,8,32,64"
+  agent.q_infer_steps:
+    value: "0,1,2,4"
+  agent.q_infer_step_size:
+    value: 0.01
+command:
+  - ${env}
+  - PYTHONPATH=.
+  - python3
+  - ${program}
+  - ${args}

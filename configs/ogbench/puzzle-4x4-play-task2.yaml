@@ -1,0 +1,11 @@
+# Auto-generated FAC run config. Use: python3 main.py --config_path=<this file>
+env_name: puzzle-4x4-play-singletask-task2-v0
+eval_episodes: 50
+agent:
+  fac_alpha: 5.0
+  fac_lambda: 0.3
+  q_agg: mean
+  eval_num_samples: "1"
+  eval_flow_num_samples: "1"
+  q_infer_steps: "0"
+  q_infer_step_size: 0.0
