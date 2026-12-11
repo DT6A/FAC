@@ -91,7 +91,7 @@ def setup_wandb(
         save_code=True,
     )
 
-    wandb.login(relogin=True, key=access_key)
+    #wandb.login(relogin=True, key=access_key)
     # run = wandb.init(**init_kwargs)
 
     attempt, wait_time = 1, 60

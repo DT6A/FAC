@@ -99,7 +99,7 @@ def main(_):
 
     # Set up logger.
     exp_name = get_exp_name(FLAGS.seed)
-    setup_wandb(entity='tarasovd', project=FLAGS.run_project, name=exp_name, access_key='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')
+    setup_wandb(entity='tarasovd', project=FLAGS.run_project, name=exp_name)
 
     FLAGS.save_dir = os.path.join(FLAGS.save_dir, FLAGS.run_project, FLAGS.run_group, exp_name)
     os.makedirs(FLAGS.save_dir, exist_ok=True)
